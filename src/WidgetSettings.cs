@@ -12,7 +12,7 @@ sealed class WidgetSettings : Form
     readonly Label opacityValue, zoomValue, textZoomValue, dayPreview;
     readonly Button paper, accent, ink;
     readonly DateTimePicker date;
-    readonly CheckBox included, custom, holiday;
+    readonly CheckBox included, custom, holiday, clockLetters;
     readonly NumericUpDown amount;
     bool updating;
 
@@ -23,7 +23,7 @@ sealed class WidgetSettings : Form
     {
         this.data = data;
         Text = "Настройки календаря";
-        ClientSize = new Size(380, 436);
+        ClientSize = new Size(380, 462);
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
@@ -38,7 +38,7 @@ sealed class WidgetSettings : Form
         var close = Theme.Button("×", 338, 8, 28, 27, delegate { Close(); });
         close.AccessibleName = "Закрыть настройки";
         Controls.Add(close);
-        var tabs = new TabControl { Location = new Point(12, 45), Size = new Size(356, 379) };
+        var tabs = new TabControl { Location = new Point(12, 45), Size = new Size(356, 405) };
         var appearance = new TabPage("Внешний вид") { BackColor = Theme.Bg };
         var work = new TabPage("Смены и выплаты") { BackColor = Theme.Bg };
         var rules = new TabPage("Правила выплат") { BackColor = Theme.Bg };
@@ -57,6 +57,16 @@ sealed class WidgetSettings : Form
         paper = ColorButton(appearance, "Фон", 12, delegate { return data.Look.Paper; }, color => data.Look.Background = color.ToArgb());
         accent = ColorButton(appearance, "Акцент", 119, delegate { return data.Look.Mark; }, color => data.Look.Accent = color.ToArgb());
         ink = ColorButton(appearance, "Текст", 226, delegate { return data.Look.Text; }, color => data.Look.Ink = color.ToArgb());
+
+        clockLetters = new CheckBox {
+            Text = "Включить буквы", Location = new Point(12, 348), AutoSize = true
+        };
+        appearance.Controls.Add(clockLetters);
+        clockLetters.CheckedChanged += delegate {
+            if (updating) return;
+            data.Look.ShowClockLetters = clockLetters.Checked;
+            Changed();
+        };
 
         presets.SelectedIndexChanged += delegate {
             if (updating || presets.SelectedIndex < 0) return;
@@ -145,6 +155,7 @@ sealed class WidgetSettings : Form
         opacity.Value = look.Opacity;
         zoom.Value = look.Scale;
         textZoom.Value = look.FontScale;
+        clockLetters.Checked = look.ShowClockLetters;
         updating = false;
         UpdateLookLabels();
     }
