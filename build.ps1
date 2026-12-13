@@ -12,8 +12,9 @@ $output = Join-Path $root 'build'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 $manifest = Join-Path $root 'src\WorkCalendar.manifest'
 $icon = Join-Path $root 'assets\WorkCalendar.ico'
+$clockPeriods = Join-Path $root 'assets\clock-periods.png'
 $executable = Join-Path $output 'WorkCalendar.exe'
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter '*.cs' -File | ForEach-Object FullName)
-& $compiler /nologo /target:winexe /optimize+ /codepage:65001 "/win32manifest:$manifest" "/win32icon:$icon" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Runtime.Serialization.dll "/out:$executable" @sources
+& $compiler /nologo /target:winexe /optimize+ /codepage:65001 "/win32manifest:$manifest" "/win32icon:$icon" "/resource:$clockPeriods,ClockPeriods" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Runtime.Serialization.dll "/out:$executable" @sources
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Output $executable

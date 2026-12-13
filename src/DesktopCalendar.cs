@@ -27,7 +27,7 @@ sealed class DesktopCalendar : ApplicationContext
     Rectangle widgetBounds;
     Size gearSize;
     Point dragOffset;
-    DateTime renderedDate;
+    DateTime renderedMinute;
     Rectangle renderedArea;
     bool dragging, acceptsDrag;
 
@@ -138,12 +138,27 @@ sealed class DesktopCalendar : ApplicationContext
     {
         if (dragging) return;
         IntPtr host = DesktopSurface.FindDesktop();
-        DateTime date = DateTime.Today;
+        DateTime now = DateTime.Now;
+        DateTime minute = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMinute));
         Rectangle area = data.X.HasValue && data.Y.HasValue
             ? Screen.FromPoint(new Point(data.X.Value, data.Y.Value)).WorkingArea
             : Screen.PrimaryScreen.WorkingArea;
-        if (!force && surface != null && gear != null && surface.AttachedTo(host) && gear.AttachedTo(host) && date == renderedDate && area == renderedArea)
+        if (!force && surface != null && gear != null && surface.AttachedTo(host) && gear.AttachedTo(host) && minute.Date == renderedMinute.Date && area == renderedArea)
         {
+            if (minute != renderedMinute)
+            {
+                try
+                {
+                    using (Bitmap bitmap = DesktopSurface.DrawCalendar(data, now, selectedMonth))
+                        surface.Display(bitmap, widgetBounds.Location, reposition: false);
+                    renderedMinute = minute;
+                }
+                catch (Win32Exception)
+                {
+                    CloseSurface();
+                    return;
+                }
+            }
             surface.KeepOnDesktop();
             gear.KeepOnDesktop();
             return;
@@ -156,7 +171,7 @@ sealed class DesktopCalendar : ApplicationContext
         {
             pending = new DesktopSurface(host);
             pending.PointerDown += BeginDrag;
-            using (Bitmap bitmap = DesktopSurface.DrawCalendar(data, date, selectedMonth))
+            using (Bitmap bitmap = DesktopSurface.DrawCalendar(data, now, selectedMonth))
             {
                 Point? custom = data.X.HasValue && data.Y.HasValue
                     ? (Point?)new Point(data.X.Value, data.Y.Value) : null;
@@ -180,7 +195,7 @@ sealed class DesktopCalendar : ApplicationContext
             surface = pending;
             gear = pendingGear;
             acceptsDrag = false;
-            renderedDate = date;
+            renderedMinute = minute;
             renderedArea = area;
         }
         catch (Win32Exception)
@@ -314,7 +329,7 @@ sealed class DesktopSurface : NativeWindow, IDisposable
         return result;
     }
 
-    public void Display(Bitmap bitmap, Point screenPosition)
+    public void Display(Bitmap bitmap, Point screenPosition, bool reposition = true)
     {
         IntPtr dc = CreateCompatibleDC(IntPtr.Zero);
         if (dc == IntPtr.Zero) throw new Win32Exception();
@@ -330,9 +345,9 @@ sealed class DesktopSurface : NativeWindow, IDisposable
             var blend = new Blend { ConstantAlpha = 255, Format = 1 };
             if (!UpdateLayeredWindow(Handle, IntPtr.Zero, IntPtr.Zero, ref size, dc, ref origin, 0, ref blend, 2))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "UpdateLayeredWindow");
-            if (!Move(screenPosition, bitmap.Size))
+            if (reposition && !Move(screenPosition, bitmap.Size))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "SetWindowPos");
-            if (!PlaceBehindApplications()) throw new Win32Exception(Marshal.GetLastWin32Error(), "Show desktop widget");
+            if (reposition && !PlaceBehindApplications()) throw new Win32Exception(Marshal.GetLastWin32Error(), "Show desktop widget");
         }
         finally
         {
@@ -350,8 +365,11 @@ sealed class DesktopSurface : NativeWindow, IDisposable
             NoActivatePosition | NoZOrder);
     }
 
-    public static Bitmap DrawCalendar(CalendarData data, DateTime today, DateTime? displayed = null)
+    const int ClockRowHeight = 38;
+
+    public static Bitmap DrawCalendar(CalendarData data, DateTime now, DateTime? displayed = null)
     {
+        DateTime today = now.Date;
         DateTime shown = displayed ?? today;
         DateTime first = new DateTime(shown.Year, shown.Month, 1);
         Month month = data.For(first);
@@ -360,7 +378,7 @@ sealed class DesktopSurface : NativeWindow, IDisposable
         int offset = ((int)first.DayOfWeek + 6) % 7;
         int count = DateTime.DaysInMonth(first.Year, first.Month);
         int weeks = (offset + count + 6) / 7;
-        int footer = 126 + weeks * 37;
+        int footer = 126 + ClockRowHeight + weeks * 37;
         CalendarLook look = data.Look;
         int extra = Math.Max(0, (look.FontScale - 100 + 4) / 5);
         int cardsTop = footer + 52 + extra * 2;
@@ -417,15 +435,16 @@ sealed class DesktopSurface : NativeWindow, IDisposable
                 cat ? CalendarLook.Contrast(look.Text) : look.Text, 21, titleY, 276);
             Write(canvas, "Рабочий календарь", small, cat ? look.Mark : look.Secondary, 23, titleY - 15);
             DrawGear(canvas, look, GearArea);
+            CalendarClock.Draw(canvas, look, now);
 
             string[] week = { "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС" };
             for (int i = 0; i < week.Length; i++)
-                Center(canvas, week[i], small, look.Secondary, new Rectangle(19 + i * 56, 95, 57, 17));
+                Center(canvas, week[i], small, look.Secondary, new Rectangle(19 + i * 56, 95 + ClockRowHeight, 57, 17));
             for (int day = 1; day <= count; day++)
             {
                 int slot = offset + day - 1;
                 int x = 19 + slot % 7 * 56;
-                int y = 116 + slot / 7 * 37;
+                int y = 116 + ClockRowHeight + slot / 7 * 37;
                 DateTime date = first.AddDays(day - 1);
                 bool included = month.Included(date);
                 var circle = new Rectangle(x + 15, y, 26, 26);

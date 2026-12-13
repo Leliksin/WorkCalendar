@@ -9,6 +9,7 @@ sealed class CalendarLook
     [DataMember] public int Preset, Frame, DayShape, Position;
     [DataMember] public int Opacity = 86, Scale = 100;
     [DataMember] public int? TextScale;
+    [DataMember] public bool ShowClockLetters;
     public int FontScale { get { return TextScale ?? 100; } }
     [DataMember] public string Family = "Segoe UI";
     [DataMember] public int? Background, Accent, Ink;
